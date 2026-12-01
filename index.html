@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Slay the Spire: Deluxe Web Edition</title>
+    <style>
+        :root {
+            --bg-color: #0b0c10;
+            --panel-bg: rgba(20, 20, 25, 0.9);
+            --border-color: #3b3c48;
+            --accent-gold: #f4d06f;
+            --hp-red: #e63946;
+            --block-blue: #457b9d;
+            --energy-yellow: #ffb703;
+            --text-main: #f1f1f1;
+            --text-sub: #a7a9be;
+        }
+
+        body {
+            font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+            background: radial-gradient(circle at center, #1f212d 0%, #0b0c10 100%);
+            color: var(--text-main);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            user-select: none;
+            overflow-x: hidden;
+        }
+
+        h1 {
+            color: var(--accent-gold);
+            text-shadow: 0 2px 10px rgba(244, 208, 111, 0.3);
+            margin-bottom: 10px;
+            letter-spacing: 2px;
+        }
+
+        #game-container {
+            width: 950px;
+            background: var(--panel-bg);
+            border: 2px solid var(--border-color);
+            border-radius: 16px;
+            padding: 25px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.7);
+            backdrop-filter: blur(10px);
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .screen {
+            display: none;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .screen.active {
+            display: flex;
+        }
+
+        /* 상태바 */
+        #status-bar {
+            display: flex;
+            justify-content: space-between;
+            background: rgba(15, 15, 20, 0.9);
+            padding: 12px 20px;
+            border-radius: 10px;
+            border: 1px solid var(--border-color);
+            font-size: 15px;
+            font-weight: bold;
+        }
+
+        .stat-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        /* 맵 화면 스타일 (슬더스 풍 노드맵) */
+        #map-screen {
+            position: relative;
+            background: #14151c;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            padding: 20px;
+            height: 480px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        #map-container {
+            position: relative;
+            width: 100%;
+            height: 400px;
+        }
+
+        svg.map-lines {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        .map-node {
+            position: absolute;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background: #2b2d42;
+            border: 2px solid #5c6277;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 18px;
+            transition: transform 0.2s, background-color 0.2s, border-color 0.2s;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.4);
+        }
+
+        .map-node.available {
+            border-color: var(--accent-gold);
+            background: #3a3d5c;
+            animation: pulseNode 1.5s infinite;
+        }
+
+        .map-node.available:hover {
+            transform: translate(-50%, -50%) scale(1.15);
+            background: #50547d;
+        }
+
+        .map-node.visited {
+            background: #1a1b24;
+            border-color: #333;
+            color: #555;
+            cursor: not-allowed;
+        }
+
+        .map-node.locked {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        @keyframes pulseNode {
+            0% { box-shadow: 0 0 0 0 rgba(244, 208, 111, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(244, 208, 111, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(244, 208, 111, 0); }
+        }
+
+        /* 전투 아레나 */
+        #battle-arena {
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            height: 280px;
+            background: linear-gradient(to bottom, #151722, #0d0e14);
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .entity {
+            text-align: center;
+            padding: 20px;
+            border-radius: 12px;
+            background: rgba(25, 25, 35, 0.8);
+            border: 2px solid var(--border-color);
+            min-width: 160px;
+        }
+
+        .entity.enemy {
+            border-color: var(--hp-red);
+        }
+
+        .entity-name {
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+
+        .entity-hp {
+            color: var(--hp-red);
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+
+        .entity-block {
+            color: var(--block-blue);
+            font-weight: bold;
+        }
+
+        .intent-box {
+            font-size: 13px;
+            color: #ff6b6b;
+            margin-top: 8px;
+            background: rgba(255, 107, 107, 0.1);
+            padding: 4px 8px;
+            border-radius: 4px;
+        }
+
+        /* 손패 영역 */
+        #hand-container {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            min-height: 190px;
+            align-items: center;
+            background: rgba(15, 15, 20, 0.6);
+            padding: 15px;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+        }
+
+        /* 카드 디자인 */
+        .card {
+            width: 120px;
+            height: 170px;
+            background: linear-gradient(135deg, #2b2d42, #1e1f2b);
+            border: 2px solid #5c6277;
+            border-radius: 10px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+            position: relative;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+        }
+
+        .card:hover {
+            transform: translateY(-15px) scale(1.05);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.6);
+            z-index: 10;
+        }
+
+        .card.attack { border-color: #d90429; }
+        .card.skill { border-color: #3a86ff; }
+        .card.power { border-color: #8338ec; }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .card-cost {
+            background: var(--energy-yellow);
+            color: #000;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 13px;
+        }
+
+        .card-type-tag {
+            font-size: 10px;
+            color: var(--text-sub);
+            text-transform: uppercase;
+        }
+
+        .card-title {
+            font-size: 14px;
+            font-weight: bold;
+            text-align: center;
+            margin: 10px 0;
+        }
+
+        .card-desc {
+            font-size: 11px;
+            text-align: center;
+            color: var(--text-sub);
+            line-height: 1.3;
+        }
+
+        /* 하단 컨트롤 패널 */
+        .battle-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(20, 20, 25, 0.9);
+            padding: 12px 20px;
+            border-radius: 10px;
+            border: 1px solid var(--border-color);
+        }
+
+        .energy-display {
+            font-size: 18px;
+            font-weight: bold;
+            color: var(--energy-yellow);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        button.action-btn {
+            background: linear-gradient(135deg, #f4d06f, #d4af37);
+            color: #000;
+            border: none;
+            padding: 10px 24px;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 15px;
+            box-shadow: 0 4px 10px rgba(212, 175, 55, 0.3);
+            transition: transform 0.1s, opacity 0.2s;
+        }
+
+        button.action-btn:hover {
+            transform: translateY(-2px);
+            opacity: 0.95;
+        }
+
+        .log-box {
+            background: rgba(10, 10, 12, 0.8);
+            padding: 12px;
+            border-radius: 8px;
+            height: 70px;
+            overflow-y: auto;
+            font-size: 13px;
+            color: var(--text-sub);
+            border: 1px solid var(--border-color);
+            line-height: 1.4;
+        }
+
+        .choice-container {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>SLAY THE SPIRE</h1>
+    <div id="game-container">
+        
+        <!-- 상태바 -->
+        <div id="status-bar">
+            <div class="stat-item">❤️ <span id="stat-hp">80/80</span></div>
+            <div class="stat-item">🛡️ 방어: <span id="stat-block">0</span></div>
+            <div class="stat-item">🪙 <span id="stat-gold">99</span> 골드</div>
+            <div class="stat-item">🗺️ 층수: <span id="stat-floor">1</span> / 7</div>
+            <div class="stat-item">🎒 유물: <span id="stat-relics">룬 깃털</span></div>
+        </div>
+
+        <!-- 1. 맵 화면 (슬더스 스타일 노드 맵) -->
+        <div id="map-screen" class="screen active">
+            <h2 style="color: var(--accent-gold); margin: 5px 0 15px 0;">탑의 길목 - 경로 선택</h2>
+            <div id="map-container">
+                <svg class="map-lines" id="map-svg"></svg>
+                <!-- 노드들이 JS로 동적 생성됨 -->
+            </div>
+        </div>
+
+        <!-- 2. 전투 화면 -->
+        <div id="battle-screen" class="screen">
+            <div id="battle-arena">
+                <div class="entity" id="player-entity">
+                    <div class="entity-name">아이언클래드</div>
+                    <div class="entity-hp" id="battle-player-hp">HP: 80/80</div>
+                    <div class="entity-block" id="battle-player-block">방어도: 0</div>
+                </div>
+
+                <div class="entity enemy" id="enemy-entity" onclick="clickEnemyToAttack()" style="cursor: pointer;" title="카드를 선택한 뒤 클릭하여 적을 공격하세요!">
+                    <div class="entity-name" id="enemy-name">초록 슬라임</div>
+                    <div class="entity-hp" id="enemy-hp">HP: 55/55</div>
+                    <div class="entity-block" id="enemy-block">방어도: 0</div>
+                    <div class="intent-box" id="enemy-intent">의도: 공격 (7 피해)</div>
+                    <div style="font-size: 11px; color: var(--accent-gold); margin-top: 5px;">👆 클릭하여 공격 대상 지정</div>
+                </div>
+            </div>
+
+            <div class="log-box" id="battle-log">전투가 시작되었습니다! 카드를 클릭하여 선택한 뒤 적을 클릭하거나, 수비 카드를 사용하세요.</div>
+
+            <div class="battle-footer">
+                <div class="energy-display">⚡ <span id="energy-text">3/3</span> 에너지</div>
+                <div style="font-size: 13px; color: var(--accent-gold);" id="selected-card-notice">선택된 카드 없음</div>
+                <button class="action-btn" onclick="endTurn()">턴 종료</button>
+            </div>
+
+            <div id="hand-container">
+                <!-- 손패 -->
+            </div>
+        </div>
+
+        <!-- 3. 이벤트 / 상점 화면 -->
+        <div id="event-screen" class="screen" style="text-align: center;">
+            <h2 style="color: var(--accent-gold);" id="event-title">미지의 방</h2>
+            <p style="color: var(--text-sub);" id="event-desc">신비로운 기운이 감도는 방에 도달했습니다. 체력을 회복하시겠습니까?</p>
+            <div class="choice-container">
+                <button class="action-btn" onclick="resolveEvent('heal')">💊 휴식하기 (HP 20 회복)</button>
+                <button class="action-btn" onclick="resolveEvent('gold')" style="background: linear-gradient(135deg, #457b9d, #1d3557); color: #fff;">🪙 보물 상자 열기 (골드 +50)</button>
+            </div>
+        </div>
+
+        <!-- 4. 보상 화면 -->
+        <div id="reward-screen" class="screen" style="text-align: center;">
+            <h2 style="color: var(--accent-gold);">전투 승리!</h2>
+            <p style="color: var(--text-sub);">덱에 추가할 카드를 하나 선택하세요.</p>
+            <div class="choice-container" id="reward-container"></div>
+            <button class="action-btn" onclick="skipReward()" style="margin: 20px auto 0 auto; display: block; background: #3b3c48; color: #fff;">보상 건너뛰기</button>
+        </div>
+
+        <!-- 5. 게임 오버 / 클리어 화면 -->
+        <div id="gameover-screen" class="screen" style="text-align: center; padding: 40px 0;">
+            <h2 id="gameover-title" style="font-size: 36px; color: var(--hp-red); margin-bottom: 10px;">YOU DIED</h2>
+            <p id="gameover-desc" style="color: var(--text-sub); margin-bottom: 25px;">탑의 시련을 이겨내지 못했습니다...</p>
+            <button class="action-btn" onclick="initGame()" style="margin: 0 auto; display: block;">처음부터 다시 시작</button>
+        </div>
+
+    </div>
+
+    <script>
+        // 게임 상태
+        let player = {
+            maxHp: 80,
+            hp: 80,
+            gold: 99,
+            block: 0,
+            energy: 3,
+            maxEnergy: 3,
+            relics: "룬 깃털",
+            deck: [
+                { name: '타격', type: 'attack', cost: 1, desc: '적에게 6의 피해를 줍니다.' },
+                { name: '타격', type: 'attack', cost: 1, desc: '적에게 6의 피해를 줍니다.' },
+                { name: '타격', type: 'attack', cost: 1, desc: '적에게 6의 피해를 줍니다.' },
+                { name: '타격', type: 'attack', cost: 1, desc: '적에게 6의 피해를 줍니다.' },
+                { name: '수비', type: 'skill', cost: 1, desc: '방어도 5를 얻습니다.' },
+                { name: '수비', type: 'skill', cost: 1, desc: '방어도 5를 얻습니다.' },
+                { name: '수비', type: 'skill', cost: 1, desc: '방어도 5를 얻습니다.' },
+                { name: '수비', type: 'skill', cost: 1, desc: '방어도 5를 얻습니다.' },
+                { name: '강타', type: 'attack', cost: 2, desc: '적에게 10의 피해를 줍니다.' }
+            ],
+            hand: [],
+            drawPile: [],
+            discardPile: []
+        };
+
+        let enemy = {
+            name: "초록 슬라임",
+            maxHp: 55,
+            hp: 55,
+            block: 0,
+            intentDamage: 7,
+            type: 'normal'
+        };
+
+        let selectedCardIndex = null;
+
+        // 맵 데이터 구조 (총 7층)
+        // 각 층에 여러 노드가 있고, 위층의 노드들과 연결됨
+        let mapData = [];
+        let currentNodeId = null;
+
+        function initMap() {
+            mapData = [
+                // 층 0 (시작점 3개)
+                [
+                    { id: '0_0', row: 0, col: 0, type: 'combat', name: '⚔️', visited: false, next: ['1_0', '1_1'] },
+                    { id: '0_1', row: 0, col: 1, type: 'combat', name: '⚔️', visited: false, next: ['1_1', '1_2'] },
+                    { id: '0_2', row: 0, col: 2, type: 'event',  name: '?',  visited: false, next: ['1_2', '1_3'] }
+                ],
+                // 층 1
+                [
+                    { id: '1_0', row: 1, col: 0, type: 'event',  name: '?',  visited: false, next: ['2_0', '2_1'] },
+                    { id: '1_1', row: 1, col: 1, type: 'combat', name: '⚔️', visited: false, next: ['2_1', '2_2'] },
+                    { id: '1_2', row: 1, col: 2, type: 'combat', name: '⚔️', visited: false, next: ['2_2', '2_3'] },
+                    { id: '1_3', row: 1, col: 3, type: 'elite',  name: '🔥', visited: false, next: ['2_3'] }
+                ],
+                // 층 2
+                [
+                    { id: '2_0', row: 2, col: 0, type: 'combat', name: '⚔️', visited: false, next: ['3_1'] },
+                    { id: '2_1', row: 2, col: 1, type: 'elite',  name: '🔥', visited: false, next: ['3_1', '3_2'] },
+                    { id: '2_2', row: 2, col: 2, type: 'event',  name: '?',  visited: false, next: ['3_2', '3_3'] },
+                    { id: '2_3', row: 2, col: 3, type: 'combat', name: '⚔️', visited: false, next: ['3_3'] }
+                ],
+                // 층 3 (중간 휴식처)
+                [
+                    { id: '3_0', row: 3, col: 0, type: 'locked', name: ' ', visited: false, next: [] },
+                    { id: '3_1', row: 3, col: 1, type: 'event',  name: '💊', visited: false, next: ['4_1', '4_2'] },
+                    { id: '3_2', row: 3, col: 2, type: 'combat', name: '⚔️', visited: false, next: ['4_2', '4_3'] },
+                    { id: '3_3', row: 3, col: 3, type: 'event',  name: '💊', visited: false, next: ['4_3'] }
+                ],
+                // 층 4
+                [
+                    { id: '4_0', row: 4, col: 0, type: 'locked', name: ' ', visited: false, next: [] },
+                    { id: '4_1', row: 4, col: 1, type: 'combat', name: '⚔️', visited: false, next: ['5_1', '5_2'] },
+                    { id: '4_2', row: 4, col: 2, type: 'elite',  name: '🔥', visited: false, next: ['5_2'] },
+                    { id: '4_3', row: 4, col: 3, type: 'combat', name: '⚔️', visited: false, next: ['5_2', '5_3'] }
+                ],
+                // 층 5
+                [
+                    { id: '5_0', row: 5, col: 0, type: 'locked', name: ' ', visited: false, next: [] },
+                    { id: '5_1', row: 5, col: 1, type: 'event',  name: '?',  visited: false, next: ['6_2'] },
+                    { id: '5_2', row: 5, col: 2, type: 'elite',  name: '🔥', visited: false, next: ['6_2'] },
+                    { id: '5_3', row: 5, col: 3, type: 'combat', name: '⚔️', visited: false, next: ['6_2'] }
+                ],
+                // 층 6 (최종 보스)
+                [
+                    { id: '6_0', row: 6, col: 0, type: 'locked', name: ' ', visited: false, next: [] },
+                    { id: '6_1', row: 6, col: 1, type: 'locked', name: ' ', visited: false, next: [] },
+                    { id: '6_2', row: 6, col: 2, type: 'boss',   name: '👑', visited: false, next: [] },
+                    { id: '6_3', row: 6, col: 3, type: 'locked', name: ' ', visited: false, next: [] }
+                ]
+            ];
+            currentNodeId = null;
+        }
+
+        function renderMap() {
+            let container = document.getElementById('map-container');
+            // SVG 선 초기화
+            let svg = document.getElementById('map-svg');
+            svg.innerHTML = '';
+            
+            // 기존 노드 DOM 제거 후 재생성
+            container.querySelectorAll('.map-node').forEach(n => n.remove());
+
+            let width = container.clientWidth || 850;
+            let height = 400;
+
+            // 좌표 계산 및 선 그리기
+            let nodeCoords = {};
+
+            mapData.forEach((rowNodes, rowIndex) => {
+                let y = 40 + rowIndex * 55;
+                rowNodes.forEach((node, colIndex) => {
+                    let x = 120 + colIndex * 180;
+                    nodeCoords[node.id] = { x, y };
+
+                    // 자식으로 가는 선 그리기
+                    if (node.next) {
+                        node.next.forEach(nextId => {
+                            // nextId가 실제 mapData에 존재하고 locked가 아닐 때만
+                            let targetNode = null;
+                            mapData.forEach(r => r.find(n => {
+                                if(n.id === nextId) targetNode = n;
+                            }));
+                            if (targetNode && targetNode.type !== 'locked') {
+                                // 임시 좌표 계산용
+                                let targetCol = parseInt(nextId.split('_')[1]);
+                                let targetRow = parseInt(nextId.split('_')[0]);
+                                let tx = 120 + targetCol * 180;
+                                let ty = 40 + targetRow * 55;
+
+                                let line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                                line.setAttribute('x1', x);
+                                line.setAttribute('y1', y);
+                                line.setAttribute('x2', tx);
+                                line.setAttribute('y2', ty);
+                                line.setAttribute('stroke', '#3b3c48');
+                                line.setAttribute('stroke-width', '3');
+                                line.setAttribute('stroke-dasharray', '5,5');
+                                svg.appendChild(line);
+                            }
+                        });
+                    }
+                });
+            });
+
+            // 노드 엘리먼트 생성
+            mapData.forEach((rowNodes, rowIndex) => {
+                let y = 40 + rowIndex * 55;
+                rowNodes.forEach((node, colIndex) => {
+                    if (node.type === 'locked') return;
+
+                    let x = 120 + colIndex * 180;
+                    let el = document.createElement('div');
+                    el.className = 'map-node';
+                    el.style.left = x + 'px';
+                    el.style.top = y + 'px';
+                    el.innerText = node.name;
+                    el.title = `층 ${rowIndex + 1} (${node.type})`;
+
+                    // 활성화 여부 판단
+                    let isAvailable = false;
+                    if (currentNodeId === null) {
+                        if (rowIndex === 0) isAvailable = true;
+                    } else {
+                        // 현재 노드의 next에 포함되어 있는지 확인
+                        let currentNodeObj = null;
+                        mapData.forEach(r => r.find(n => { if(n.id === currentNodeId) currentNodeObj = n; }));
+                        if (currentNodeObj && currentNodeObj.next && currentNodeObj.next.includes(node.id)) {
+                            isAvailable = true;
+                        }
+                    }
+
+                    if (node.visited) {
+                        el.classList.add('visited');
+                    } else if (isAvailable) {
+                        el.classList.add('available');
+                        el.onclick = () => selectMapNode(node);
+                    } else {
+                        el.classList.add('locked');
+                    }
+
+                    container.appendChild(el);
+                });
+            });
+
+            document.getElementById('stat-floor').innerText = currentNodeId ? (parseInt(currentNodeId.split('_')[0]) + 1) : 1;
+        }
+
+        function selectMapNode(node) {
+            currentNodeId = node.id;
+            node.visited = true;
+
+            if (node.type === 'combat') {
+                startBattle('normal');
+            } else if (node.type === 'elite') {
+                startBattle('elite');
+            } else if (node.type === 'boss') {
+                startBattle('boss');
+            } else if (node.type === 'event') {
+                showEventScreen();
+            }
+        }
+
+        function showScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(screenId).classList.add('active');
+        }
+
+        function updateStatusBar() {
+            document.getElementById('stat-hp').innerText = `${player.hp}/${player.maxHp}`;
+            document.getElementById('stat-block').innerText = player.block;
+            document.getElementById('stat-gold').innerText = player.gold;
+            document.getElementById('stat-relics').innerText = player.relics;
+        }
+
+        // 전투 시작
+        function startBattle(type) {
+            if (type === 'boss') {
+                enemy = { name: "보스: 탑의 지배자", maxHp: 130, hp: 130, block: 0, intentDamage: 18, type: 'boss' };
+            } else if (type === 'elite') {
+                enemy = { name: "엘리트: 가디언 슬라임", maxHp: 90, hp: 90, block: 0, intentDamage: 12, type: 'elite' };
+            } else {
+                enemy = { name: "초록 슬라임", maxHp: 50, hp: 50, block: 0, intentDamage: 7, type: 'normal' };
+            }
+
+            player.block = 4;
+            player.drawPile = [...player.deck];
+            shuffle(player.drawPile);
+            player.hand = [];
+            player.discardPile = [];
+            selectedCardIndex = null;
+
+            showScreen('battle-screen');
+            logMessage(`⚔️ ${enemy.name}(과)의 전투가 시작되었습니다!`);
+            startTurn();
+        }
+
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        function startTurn() {
+            player.energy = player.maxEnergy;
+            player.block += 2;
+            drawCards(5);
+            updateBattleUI();
+        }
+
+        function drawCards(num) {
+            for (let i = 0; i < num; i++) {
+                if (player.drawPile.length === 0) {
+                    player.drawPile = [...player.discardPile];
+                    player.discardPile = [];
+                    shuffle(player.drawPile);
+                }
+                if (player.drawPile.length > 0) {
+                    player.hand.push(player.drawPile.pop());
+                }
+            }
+        }
+
+        // 카드 클릭 선택
+        function selectCard(index) {
+            selectedCardIndex = index;
+            let card = player.hand[index];
+            document.getElementById('selected-card-notice').innerText = `선택됨: ${card.name} (비용: ${card.cost})`;
+            
+            // 수비 카드인 경우 즉시 사용
+            if (card.name.includes('수비')) {
+                playSelectedCard();
+            }
+        }
+
+        // 적 클릭 시 공격 카드 사용
+        function clickEnemyToAttack() {
+            if (selectedCardIndex === null) {
+                logMessage("⚠️ 먼저 사용할 카드를 손패에서 클릭하여 선택하세요!");
+                return;
+            }
+            playSelectedCard();
+        }
+
+        function playSelectedCard() {
+            if (selectedCardIndex === null) return;
+            let card = player.hand[selectedCardIndex];
+
+            if (player.energy < card.cost) {
+                logMessage("⚡ 에너지가 부족합니다!");
+                selectedCardIndex = null;
+                document.getElementById('selected-card-notice').innerText = "선택된 카드 없음";
+                return;
+            }
+
+            player.energy -= card.cost;
+            player.hand.splice(selectedCardIndex, 1);
+            player.discardPile.push(card);
+            selectedCardIndex = null;
+            document.getElementById('selected-card-notice').innerText = "선택된 카드 없음";
+
+            // 효과 처리
+            if (card.name.includes('타격') || card.name.includes('강타')) {
+                let dmg = card.name.includes('강타') ? 10 : 6;
+                let actualDmg = Math.max(0, dmg - enemy.block);
+                enemy.block = Math.max(0, enemy.block - dmg);
+                enemy.hp -= actualDmg;
+                logMessage(`⚔️ ${card.name} 사용! 적에게 ${actualDmg}의 피해를 입혔습니다.`);
+            } else if (card.name.includes('수비')) {
+                player.block += 5;
+                logMessage(`🛡️ 수비 사용! 방어도가 5 증가했습니다.`);
+            }
+
+            if (enemy.hp <= 0) {
+                winBattle();
+                return;
+            }
+
+            updateBattleUI();
+        }
+
+        function endTurn() {
+            player.discardPile.push(...player.hand);
+            player.hand = [];
+            selectedCardIndex = null;
+            document.getElementById('selected-card-notice').innerText = "선택된 카드 없음";
+
+            let netDamage = Math.max(0, enemy.intentDamage - player.block);
+            player.block = Math.max(0, player.block - enemy.intentDamage);
+            player.hp -= netDamage;
+            logMessage(`💥 적의 공격! ${enemy.intentDamage} 피해 (방어 후 실제 ${netDamage} 피해).`);
+
+            if (player.hp <= 0) {
+                gameOver();
+                return;
+            }
+
+            startTurn();
+        }
+
+        function updateBattleUI() {
+            document.getElementById('battle-player-hp').innerText = `HP: ${player.hp}/${player.maxHp}`;
+            document.getElementById('battle-player-block').innerText = `방어도: ${player.block}`;
+            document.getElementById('enemy-name').innerText = enemy.name;
+            document.getElementById('enemy-hp').innerText = `HP: ${enemy.hp}/${enemy.maxHp}`;
+            document.getElementById('enemy-block').innerText = `방어도: ${enemy.block}`;
+            document.getElementById('enemy-intent').innerText = `의도: 공격 (${enemy.intentDamage} 피해)`;
+            document.getElementById('energy-text').innerText = `${player.energy}/${player.maxEnergy}`;
+            document.getElementById('stat-hp').innerText = `${player.hp}/${player.maxHp}`;
+            document.getElementById('stat-block').innerText = player.block;
+
+            let handContainer = document.getElementById('hand-container');
+            handContainer.innerHTML = '';
+            player.hand.forEach((card, index) => {
+                let cardEl = document.createElement('div');
+                cardEl.className = `card ${card.type}`;
+                if (selectedCardIndex === index) {
+                    cardEl.style.borderColor = 'var(--accent-gold)';
+                    cardEl.style.transform = 'translateY(-10px)';
+                }
+                cardEl.innerHTML = `
+                    <div class="card-header">
+                        <span class="card-type-tag">${card.type}</span>
+                        <div class="card-cost">${card.cost}</div>
+                    </div>
+                    <div class="card-title">${card.name}</div>
+                    <div class="card-desc">${card.desc}</div>
+                `;
+                cardEl.onclick = () => selectCard(index);
+                handContainer.appendChild(cardEl);
+            });
+        }
+
+        function logMessage(msg) {
+            let logBox = document.getElementById('battle-log');
+            logBox.innerHTML += `<br>` + msg;
+            logBox.scrollTop = logBox.scrollHeight;
+        }
+
+        function winBattle() {
+            logMessage("🎉 전투에서 승리했습니다!");
+            setTimeout(() => {
+                if (enemy.type === 'boss') {
+                    gameClear();
+                } else {
+                    showRewardScreen();
+                }
+            }, 800);
+        }
+
+        function showRewardScreen() {
+            showScreen('reward-screen');
+            let rewardContainer = document.getElementById('reward-container');
+            rewardContainer.innerHTML = '';
+
+            let rewardPool = [
+                { name: '철갑 베기', type: 'attack', cost: 1, desc: '적에게 8 피해를 주고 방어도 3을 얻습니다.' },
+                { name: '완벽한 방어', type: 'skill', cost: 1, desc: '방어도 11을 얻습니다.' },
+                { name: '분노 분출', type: 'attack', cost: 2, desc: '적에게 강력한 14 피해를 줍니다.' }
+            ];
+
+            rewardPool.forEach(card => {
+                let wrapper = document.createElement('div');
+                wrapper.className = 'reward-card-wrapper';
+                wrapper.innerHTML = `
+                    <div class="card ${card.type}" style="cursor: pointer;">
+                        <div class="card-header">
+                            <span class="card-type-tag">${card.type}</span>
+                            <div class="card-cost">${card.cost}</div>
+                        </div>
+                        <div class="card-title">${card.name}</div>
+                        <div class="card-desc">${card.desc}</div>
+                    </div>
+                `;
+                wrapper.onclick = () => selectReward(card);
+                rewardContainer.appendChild(wrapper);
+            });
+        }
+
+        function selectReward(card) {
+            player.deck.push(card);
+            returnToMap();
+        }
+
+        function skipReward() {
+            returnToMap();
+        }
+
+        function showEventScreen() {
+            showScreen('event-screen');
+        }
+
+        function resolveEvent(type) {
+            if (type === 'heal') {
+                player.hp = Math.min(player.maxHp, player.hp + 20);
+                logMessage("💊 휴식처에서 체력을 20 회복했습니다.");
+            } else {
+                player.gold += 50;
+                logMessage("🪙 보물 상자에서 50 골드를 획득했습니다!");
+            }
+            updateStatusBar();
+            returnToMap();
+        }
+
+        function returnToMap() {
+            showScreen('map-screen');
+            renderMap();
+        }
+
+        function gameOver() {
+            document.getElementById('gameover-title').innerText = "YOU DIED";
+            document.getElementById('gameover-title').style.color = "var(--hp-red)";
+            document.getElementById('gameover-desc').innerText = "탑에서 쓰러졌습니다...";
+            showScreen('gameover-screen');
+        }
+
+        function gameClear() {
+            document.getElementById('gameover-title').innerText = "VICTORY!";
+            document.getElementById('gameover-title').style.color = "var(--accent-gold)";
+            document.getElementById('gameover-desc').innerText = "축하합니다! 탑의 정상에 도달하여 스파이어를 정복했습니다!";
+            showScreen('gameover-screen');
+        }
+
+        function initGame() {
+            player.hp = 80;
+            player.maxHp = 80;
+            player.gold = 99;
+            player.block = 0;
+            player.deck = [
+                { name: '타격', type: 'attack', cost: 1, desc: '적에게 6의 피해를 줍니다.' },
+                { name: '타격', type: 'attack', cost: 1, desc: '적에게 6의 피해를 줍니다.' },
+                { name: '타격', type: 'attack', cost: 1, desc: '적에게 6의 피해를 줍니다.' },
+                { name: '타격', type: 'attack', cost: 1, desc: '적에게 6의 피해를 줍니다.' },
+                { name: '수비', type: 'skill', cost: '1', desc: '방어도 5를 얻습니다.' },
+                { name: '수비', type: 'skill', cost: 1, desc: '방어도 5를 얻습니다.' },
+                { name: '수비', type: 'skill', cost: 1, desc: '방어도 5를 얻습니다.' },
+                { name: '수비', type: 'skill', cost: 1, desc: '방어도 5를 얻습니다.' },
+                { name: '강타', type: 'attack', cost: 2, desc: '적에게 10의 피해를 줍니다.' }
+            ];
+            initMap();
+            updateStatusBar();
+            showScreen('map-screen');
+            renderMap();
+        }
+
+        // 초기 실행
+        initGame();
+    </script>
+</body>
+</html>
